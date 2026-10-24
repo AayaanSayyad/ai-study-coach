@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "AI Study Coach",
+  "version": "0.1.0",
+  "description": "A local study assistant for Canvas.",
+  "permissions": ["sidePanel"],
+  "host_permissions": ["http://localhost:8000/*"],
+  "action": { "default_title": "Open AI Study Coach" },
+  "side_panel": { "default_path": "panel.html" },
+  "background": { "service_worker": "background.js" }
+}

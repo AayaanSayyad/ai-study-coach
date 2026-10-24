@@ -1,0 +1,13 @@
+# Course files and local databases must never be committed
+data/*
+!data/.gitkeep
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.env
+
+# Misc
+node_modules/
+.DS_Store
