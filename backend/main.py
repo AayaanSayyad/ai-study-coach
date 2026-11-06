@@ -36,7 +36,15 @@ def ask(q: Question):
         "If the answer is not in the passages, say: I couldn't find this in your course materials.\n\n"
         f"Passages:\n{context}\n\nQuestion: {q.question}"
     )
-    return {"answer": llm.chat(prompt), "sources": passages}
+    seen = set()
+    unique_sources = []
+    for p in passages:
+        key = (p["file"], p["page"])
+        if key not in seen:
+            seen.add(key)
+            unique_sources.append(p)
+
+    return {"answer": llm.chat(prompt), "sources": unique_sources}
 
 
 @app.post("/quiz")
