@@ -184,6 +184,48 @@
     #attach:hover { border-color: var(--gold); }
     #attach:disabled { opacity: 0.4; cursor: default; }
     #file-input { display: none; }
+
+    /* Course picker */
+    #course-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+    #course-bar label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    #course, #new-course-name {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--bot-text);
+      font: inherit;
+      font-size: 13px;
+    }
+    #new-course {
+      display: none;
+      width: 100%;
+      gap: 6px;
+    }
+    #new-course.open { display: flex; }
+    .small-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: none;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--navy);
+      color: var(--gold);
+    }
+    .small-btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    #course-files { width: 100%; font-size: 11px; color: var(--muted); }
     .status {
       align-self: center;
       font-size: 12px;
@@ -206,6 +248,16 @@
       <div class="subtitle">Answers from your course files</div>
     </div>
   </header>
+  <div id="course-bar">
+    <label for="course">Course</label>
+    <select id="course"></select>
+    <div id="new-course">
+      <input id="new-course-name" placeholder="e.g. ECON 120C" maxlength="40">
+      <button id="new-course-add" class="small-btn">Add</button>
+      <button id="new-course-cancel" class="small-btn ghost">Cancel</button>
+    </div>
+    <div id="course-files"></div>
+  </div>
   <div id="messages">
     <div class="msg bot">Hi! Ask me something about your course materials.</div>
   </div>
