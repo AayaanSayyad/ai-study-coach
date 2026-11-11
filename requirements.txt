@@ -3,3 +3,4 @@ uvicorn
 chromadb
 pymupdf
 requests
+python-multipart
