@@ -1,17 +1,34 @@
 {
   "manifest_version": 3,
   "name": "AI Study Coach",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A local study assistant for Canvas.",
-  "permissions": ["sidePanel", "storage"],
-  "host_permissions": ["http://localhost:8000/*", "https://canvas.ucsd.edu/*"],
-  "action": { "default_title": "Open AI Study Coach" },
-  "side_panel": { "default_path": "panel.html" },
-  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "cookies"
+  ],
+  "host_permissions": [
+    "http://localhost:8000/*",
+    "https://canvas.ucsd.edu/*"
+  ],
+  "action": {
+    "default_title": "Open AI Study Coach"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://canvas.ucsd.edu/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://canvas.ucsd.edu/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

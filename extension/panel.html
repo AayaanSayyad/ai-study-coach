@@ -226,6 +226,36 @@
     }
     .small-btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
     #course-files { width: 100%; font-size: 11px; color: var(--muted); }
+    .file-toggle {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: var(--chip-text);
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .file-list {
+      list-style: none;
+      margin: 6px 0 0;
+      padding: 6px 8px;
+      max-height: 140px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--input-bg);
+    }
+    .file-list li {
+      padding: 3px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border-bottom: 1px solid var(--border);
+    }
+    .file-list li:last-child { border-bottom: none; }
+    #sync { padding: 7px 10px; white-space: nowrap; }
+    #sync[hidden] { display: none; }
+    #sync:disabled { opacity: 0.5; cursor: default; }
     .status {
       align-self: center;
       font-size: 12px;
@@ -251,6 +281,7 @@
   <div id="course-bar">
     <label for="course">Course</label>
     <select id="course"></select>
+    <button id="sync" class="small-btn" title="Download this course's PDFs from Canvas" hidden>&#8635; Sync</button>
     <div id="new-course">
       <input id="new-course-name" placeholder="e.g. ECON 120C" maxlength="40">
       <button id="new-course-add" class="small-btn">Add</button>
