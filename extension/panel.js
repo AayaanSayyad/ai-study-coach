@@ -12,8 +12,11 @@ const courseFiles = document.getElementById("course-files");
 const newCourseBox = document.getElementById("new-course");
 const newCourseName = document.getElementById("new-course-name");
 
-let courses = []; // [{ name, files: [...] }] from the server, plus any new empty ones
+let courses = []; // [{ name, files: [...], canvasId? }] from the server, Canvas, and new empty ones
 let lastPicked = ALL;
+let canvasCourses = []; // [{ id, name }] this quarter's classes from Canvas
+let canvasNote = "";    // shown under the dropdown if Canvas couldn't be reached
+let lastDetectedId = null;
 
 // ---------- Small helpers ----------
 function scrollToBottom() {
@@ -99,6 +102,10 @@ function renderCourses(pick) {
 }
 
 function showCourseFiles() {
+  if (canvasNote) {
+    courseFiles.textContent = canvasNote;
+    return;
+  }
   const name = selectedCourse();
   if (!name) {
     const total = courses.reduce((n, c) => n + c.files.length, 0);
@@ -111,16 +118,93 @@ function showCourseFiles() {
     : "No files yet. Click 📎 to add one.";
 }
 
+// ---------- Canvas ----------
+// Turn a Canvas course into a short name like "ECON 120C" so it matches the course folders.
+function shortCourseName(course) {
+  const text = `${course.course_code || ""} ${course.name || ""}`;
+  const terms = new Set(["FA", "WI", "SP", "SU", "SS", "S1", "S2"]); // quarter codes like "FA26"
+  for (const m of text.matchAll(/\b([A-Z]{2,5})\s?(\d{1,3}[A-Z]{0,2})\b/g)) {
+    if (!terms.has(m[1])) return `${m[1]} ${m[2]}`;
+  }
+  return (course.course_code || course.name || "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 40);
+}
+
+// The class list is saved by content.js whenever the student opens any Canvas page.
+async function loadCanvasCourses() {
+  try {
+    const { canvasCourses: saved } = await chrome.storage.local.get("canvasCourses");
+    if (!saved) {
+      canvasNote = "Open Canvas once to load your classes.";
+      return;
+    }
+    canvasCourses = saved
+      .filter((c) => c.name && !c.access_restricted_by_date)
+      .map((c) => ({ id: String(c.id), name: shortCourseName(c) }))
+      .filter((c) => c.name);
+    canvasNote = "";
+  } catch (e) {
+    canvasNote = "Couldn't load classes from Canvas.";
+  }
+}
+
+// When content.js saves a fresh class list, update the dropdown right away
+try {
+  chrome.storage.onChanged.addListener(async (changes) => {
+    if (changes.canvasCourses) {
+      await loadCanvasCourses();
+      await loadCourses(courseSelect.value);
+      detectOpenCourse();
+    } else if (changes.canvasOpenCourse) {
+      lastDetectedId = null;
+      detectOpenCourse();
+    }
+  });
+} catch (e) { /* not running as an extension */ }
+
+// If the current tab is a Canvas course page, return that course's ID.
+function canvasIdFromUrl(url) {
+  const m = (url || "").match(/^https:\/\/canvas\.ucsd\.edu\/courses\/(\d+)/);
+  return m ? m[1] : null;
+}
+
+async function detectOpenCourse() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const id = canvasIdFromUrl(tab && tab.url);
+    if (!id || id === lastDetectedId) return;
+    const match = courses.find((c) => c.canvasId === id);
+    if (!match) return;
+    lastDetectedId = id;
+    if (courseSelect.value !== match.name) {
+      renderCourses(match.name);
+      remember("course", match.name);
+      addStatus(`Switched to ${match.name} (open in Canvas)`, "ok");
+    }
+  } catch (e) { /* tabs not available, e.g. when opened as a normal page */ }
+}
+
 async function loadCourses(pick) {
+  let serverCourses = [];
   try {
     const res = await fetch(`${SERVER}/courses`);
-    const data = await res.json();
-    // Keep new courses that don't have files on the server yet
-    const empty = courses.filter((c) => !c.files.length && !data.courses.some((s) => s.name === c.name));
-    courses = [...data.courses, ...empty];
+    serverCourses = (await res.json()).courses;
   } catch (e) {
-    courseFiles.textContent = "Couldn't reach the server. Is it running?";
+    canvasNote = "Couldn't reach the server. Is it running?";
   }
+
+  // Merge: server folders + Canvas classes + new empty courses, no duplicates
+  const merged = serverCourses.map((c) => ({ ...c }));
+  const find = (name) => merged.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  for (const cc of canvasCourses) {
+    const existing = find(cc.name);
+    if (existing) existing.canvasId = cc.id;
+    else merged.push({ name: cc.name, files: [], canvasId: cc.id });
+  }
+  for (const c of courses) {
+    if (!find(c.name)) merged.push(c);
+  }
+  courses = merged;
+
   renderCourses(pick ?? recall("course") ?? ALL);
 }
 
@@ -245,5 +329,21 @@ input.addEventListener("keydown", (e) => {
   if (e.key === "Enter") send();
 });
 
-loadCourses();
+// Start up: get classes from Canvas and the server, then match the open tab
+(async () => {
+  await loadCanvasCourses();
+  await loadCourses();
+  // A Canvas problem shouldn't hide the file list forever; show it after a few seconds
+  if (canvasNote) setTimeout(() => { canvasNote = ""; showCourseFiles(); }, 6000);
+  detectOpenCourse();
+})();
+
+// Follow the student as they switch tabs or click into another Canvas course
+try {
+  chrome.tabs.onActivated.addListener(() => { lastDetectedId = null; detectOpenCourse(); });
+  chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+    if (info.url && tab.active) detectOpenCourse();
+  });
+} catch (e) { /* not running as an extension */ }
+
 input.focus();
