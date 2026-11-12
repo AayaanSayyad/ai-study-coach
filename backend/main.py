@@ -4,7 +4,9 @@ Run from the backend folder:  uvicorn main:app --reload
 """
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
+import requests
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -15,6 +17,9 @@ import llm
 app = FastAPI(title="AI Study Coach")
 # Local use only. The extension talks to this server on your own laptop.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+CANVAS_HOST = "canvas.ucsd.edu"
 
 
 class Question(BaseModel):
@@ -78,6 +83,79 @@ async def upload(file: UploadFile = File(...), course: str = Form(ingest.DEFAULT
         raise HTTPException(status_code=400, detail=f"Couldn't read {name}. Is it a valid PDF?")
 
     return {"file": name, "course": course, "status": "added"}
+
+
+class CanvasFile(BaseModel):
+    name: str
+    url: str
+    size: int | None = None
+
+
+class CanvasCookie(BaseModel):
+    name: str
+    value: str
+
+
+class SyncRequest(BaseModel):
+    course: str
+    files: list[CanvasFile]
+    # The student's Canvas login cookies, so the server can download files as them.
+    # They only come from the extension on this laptop and are never saved or printed.
+    cookies: list[CanvasCookie] = []
+
+
+MAX_FILE_BYTES = 50 * 1024 * 1024  # skip anything over 50 MB
+
+
+@app.post("/sync")
+def sync(req: SyncRequest):
+    """Download a course's PDFs from Canvas, save them in the course folder, and make them searchable.
+
+    The extension sends the file list (it can see Canvas because it runs inside Canvas).
+    Downloads use the student's Canvas login cookies (sent by the extension), scoped to
+    canvas.ucsd.edu only, so they are never sent to any other site during redirects.
+    """
+    session = requests.Session()
+    for c in req.cookies:
+        session.cookies.set(c.name, c.value, domain=CANVAS_HOST)
+
+    course = clean_course_name(req.course)
+    folder = ingest.COURSE_FILES if course == ingest.DEFAULT_COURSE else ingest.COURSE_FILES / course
+    folder.mkdir(parents=True, exist_ok=True)
+
+    added, skipped, failed = [], [], []
+    for f in req.files:
+        name = Path(f.name).name
+        if not name.lower().endswith(".pdf"):
+            name += ".pdf"
+        dest = folder / name
+
+        # Only download from Canvas, never from some other site
+        if urlparse(f.url).scheme != "https" or urlparse(f.url).hostname != CANVAS_HOST:
+            failed.append({"file": name, "reason": "Not a Canvas link"})
+            continue
+        # Already have this exact file? Skip it so re-syncing is fast
+        if dest.exists() and f.size and dest.stat().st_size == f.size:
+            skipped.append(name)
+            continue
+        if f.size and f.size > MAX_FILE_BYTES:
+            failed.append({"file": name, "reason": "Too big (over 50 MB)"})
+            continue
+
+        try:
+            res = session.get(f.url, timeout=60)
+            res.raise_for_status()
+            if not res.content.startswith(b"%PDF"):
+                raise ValueError("not a PDF")
+            dest.write_bytes(res.content)
+            ingest.ingest_pdf(dest, course)
+            added.append(name)
+        except Exception as e:
+            print(f"[sync] {name}: {type(e).__name__} {e}")  # shows up in the server window
+            dest.unlink(missing_ok=True)
+            failed.append({"file": name, "reason": "Couldn't download or read it"})
+
+    return {"course": course, "added": added, "skipped": skipped, "failed": failed}
 
 
 @app.post("/quiz")

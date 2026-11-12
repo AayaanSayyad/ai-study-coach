@@ -11,12 +11,14 @@ const courseSelect = document.getElementById("course");
 const courseFiles = document.getElementById("course-files");
 const newCourseBox = document.getElementById("new-course");
 const newCourseName = document.getElementById("new-course-name");
+const syncBtn = document.getElementById("sync");
 
 let courses = []; // [{ name, files: [...], canvasId? }] from the server, Canvas, and new empty ones
 let lastPicked = ALL;
 let canvasCourses = []; // [{ id, name }] this quarter's classes from Canvas
 let canvasNote = "";    // shown under the dropdown if Canvas couldn't be reached
 let lastDetectedId = null;
+let filesOpen = false;  // whether the course's file list is expanded
 
 // ---------- Small helpers ----------
 function scrollToBottom() {
@@ -102,6 +104,10 @@ function renderCourses(pick) {
 }
 
 function showCourseFiles() {
+  // Only Canvas classes can be synced
+  const current = courses.find((c) => c.name === selectedCourse());
+  syncBtn.hidden = !(current && current.canvasId);
+
   if (canvasNote) {
     courseFiles.textContent = canvasNote;
     return;
@@ -113,9 +119,35 @@ function showCourseFiles() {
     return;
   }
   const c = courses.find((x) => x.name === name);
-  courseFiles.textContent = c && c.files.length
-    ? `${c.files.length} file${c.files.length > 1 ? "s" : ""}: ${c.files.join(", ")}`
-    : "No files yet. Click 📎 to add one.";
+  if (!c || !c.files.length) {
+    courseFiles.textContent = "No files yet. Click 📎 to add one.";
+    return;
+  }
+
+  // Short summary with a toggle, so a long file list doesn't take over the panel
+  courseFiles.textContent = "";
+  const count = document.createElement("span");
+  count.textContent = `${c.files.length} file${c.files.length > 1 ? "s" : ""} · `;
+  const toggle = document.createElement("button");
+  toggle.className = "file-toggle";
+  toggle.textContent = filesOpen ? "hide list" : "show list";
+  toggle.addEventListener("click", () => {
+    filesOpen = !filesOpen;
+    showCourseFiles();
+  });
+  courseFiles.append(count, toggle);
+
+  if (filesOpen) {
+    const list = document.createElement("ul");
+    list.className = "file-list";
+    for (const f of c.files) {
+      const li = document.createElement("li");
+      li.textContent = f.replace(/\.pdf$/i, "");
+      li.title = f;
+      list.appendChild(li);
+    }
+    courseFiles.appendChild(list);
+  }
 }
 
 // ---------- Canvas ----------
@@ -239,6 +271,7 @@ courseSelect.addEventListener("change", () => {
   lastPicked = courseSelect.value;
   remember("course", courseSelect.value);
   closeNewCourse();
+  filesOpen = false;
   showCourseFiles();
 });
 document.getElementById("new-course-add").addEventListener("click", addCourse);
@@ -280,6 +313,71 @@ async function send() {
     input.focus();
   }
 }
+
+// ---------- Syncing files from Canvas ----------
+async function syncFromCanvas() {
+  const course = courses.find((c) => c.name === selectedCourse());
+  if (!course || !course.canvasId) return;
+
+  // The Canvas page does the reading, so a Canvas tab has to be the one that's open
+  let tab;
+  try {
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  } catch (e) { /* ignore */ }
+  if (!tab || !/^https:\/\/canvas\.ucsd\.edu\//.test(tab.url || "")) {
+    addStatus("Open Canvas in this tab first, then click Sync.", "bad");
+    return;
+  }
+
+  syncBtn.disabled = true;
+  const status = addStatus(`Looking for PDFs in ${course.name} on Canvas...`);
+  try {
+    let list;
+    try {
+      list = await chrome.tabs.sendMessage(tab.id, { type: "listCourseFiles", courseId: course.canvasId });
+    } catch (e) {
+      throw new Error("Refresh your Canvas tab, then click Sync again.");
+    }
+    if (!list || list.error) throw new Error(list ? list.error : "Couldn't read files from Canvas.");
+    if (!list.files.length) {
+      throw new Error(`No PDFs found for ${course.name} on Canvas. You can still add files with 📎.`);
+    }
+
+    const where = list.source === "modules" ? " (from Modules)" : "";
+    status.textContent = `Found ${list.files.length} PDFs${where}. Downloading and loading them... this can take a minute.`;
+
+    // Canvas only hands out files to logged-in users, so pass the login cookies to the
+    // local server (localhost only) so it can download as the student
+    let cookies = [];
+    try {
+      cookies = (await chrome.cookies.getAll({ url: "https://canvas.ucsd.edu/" }))
+        .map((c) => ({ name: c.name, value: c.value }));
+    } catch (e) { /* cookies permission missing */ }
+
+    const res = await fetch(`${SERVER}/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ course: course.name, files: list.files, cookies }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Sync failed.");
+
+    const parts = [];
+    if (data.added.length) parts.push(`added ${data.added.length}`);
+    if (data.skipped.length) parts.push(`${data.skipped.length} already up to date`);
+    if (data.failed.length) parts.push(`${data.failed.length} couldn't be downloaded`);
+    status.textContent = `${course.name}: ${parts.join(", ")}.`;
+    status.className = data.added.length || data.skipped.length ? "status ok" : "status bad";
+    await loadCourses(course.name);
+  } catch (err) {
+    status.textContent = /fetch/i.test(err.message) ? "Couldn't reach the server. Is it running?" : err.message;
+    status.className = "status bad";
+  } finally {
+    syncBtn.disabled = false;
+  }
+}
+
+syncBtn.addEventListener("click", syncFromCanvas);
 
 // ---------- Uploading your own files ----------
 async function uploadFiles(files) {
