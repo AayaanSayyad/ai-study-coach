@@ -55,7 +55,8 @@ function addMessage(text, className = "bot", sources = []) {
       seen.add(key);
       const chip = document.createElement("span");
       chip.className = "chip";
-      chip.textContent = `${p.file.replace(/\.pdf$/i, "")} · p.${p.page}`;
+      const where = p.unit === "slide" ? `slide ${p.page}` : p.unit === "part" ? `part ${p.page}` : `p.${p.page}`;
+      chip.textContent = `${p.file.replace(/\.(pdf|pptx|docx)$/i, "")} · ${where}`;
       box.appendChild(chip);
     }
     div.appendChild(box);
@@ -142,7 +143,7 @@ function showCourseFiles() {
     list.className = "file-list";
     for (const f of c.files) {
       const li = document.createElement("li");
-      li.textContent = f.replace(/\.pdf$/i, "");
+      li.textContent = f;
       li.title = f;
       list.appendChild(li);
     }
@@ -330,7 +331,7 @@ async function syncFromCanvas() {
   }
 
   syncBtn.disabled = true;
-  const status = addStatus(`Looking for PDFs in ${course.name} on Canvas...`);
+  const status = addStatus(`Looking for files in ${course.name} on Canvas...`);
   try {
     let list;
     try {
@@ -340,11 +341,11 @@ async function syncFromCanvas() {
     }
     if (!list || list.error) throw new Error(list ? list.error : "Couldn't read files from Canvas.");
     if (!list.files.length) {
-      throw new Error(`No PDFs found for ${course.name} on Canvas. You can still add files with 📎.`);
+      throw new Error(`No PDFs, slides, or Word files found for ${course.name} on Canvas. You can still add files with 📎.`);
     }
 
     const where = list.source === "modules" ? " (from Modules)" : "";
-    status.textContent = `Found ${list.files.length} PDFs${where}. Downloading and loading them... this can take a minute.`;
+    status.textContent = `Found ${list.files.length} files${where}. Downloading and loading them... this can take a minute.`;
 
     // Canvas only hands out files to logged-in users, so pass the login cookies to the
     // local server (localhost only) so it can download as the student

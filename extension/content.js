@@ -23,22 +23,23 @@ async function canvasGetAll(path) {
   return { ok: true, data: all };
 }
 
-function isPdf(file) {
-  return (file["content-type"] || "").includes("pdf") || /\.pdf$/i.test(file.display_name || "");
+// PDFs, PowerPoint slides (.pptx), and Word files (.docx)
+function isSupported(file) {
+  return /\.(pdf|pptx|docx)$/i.test(file.display_name || "");
 }
 
 function simplify(file) {
   return { id: file.id, name: file.display_name, url: file.url, size: file.size, updated_at: file.updated_at };
 }
 
-// List every PDF in a course. Uses the Files page, or Modules if Files is hidden.
+// List every supported file in a course. Uses the Files page, or Modules if Files is hidden.
 async function listCourseFiles(courseId) {
   const files = await canvasGetAll(`/api/v1/courses/${courseId}/files?per_page=100`);
   if (files.ok) {
-    return { source: "files", files: files.data.filter(isPdf).map(simplify) };
+    return { source: "files", files: files.data.filter(isSupported).map(simplify) };
   }
 
-  // Files page is hidden: look for PDFs linked inside Modules instead
+  // Files page is hidden: look for files linked inside Modules instead
   const modules = await canvasGetAll(`/api/v1/courses/${courseId}/modules?include[]=items&per_page=50`);
   if (!modules.ok) {
     return { error: "Canvas didn't share this course's files or modules." };
@@ -52,7 +53,7 @@ async function listCourseFiles(courseId) {
   const found = [];
   for (const id of fileIds) {
     const r = await canvasGet(`/api/v1/courses/${courseId}/files/${id}`);
-    if (r.ok && isPdf(r.data)) found.push(simplify(r.data));
+    if (r.ok && isSupported(r.data)) found.push(simplify(r.data));
   }
   return { source: "modules", files: found };
 }
