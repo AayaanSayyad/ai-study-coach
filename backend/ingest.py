@@ -20,8 +20,8 @@ from docx import Document  # python-docx, for Word files
 from pptx import Presentation  # python-pptx, for slides
 
 # ---------- Search settings (tune these with eval/eval_search.py) ----------
-CHUNK_SIZE = 300     # words per passage
-CHUNK_OVERLAP = 50   # words shared between neighboring passages, so ideas aren't cut in half
+CHUNK_SIZE = 150     # words per passage
+CHUNK_OVERLAP = 25   # words shared between neighboring passages, so ideas aren't cut in half
 TOP_K = 5            # passages handed to the model for each question
 WORD_PART_SIZE = 400  # Word files have no fixed pages, so we split them into "parts" of about this many words
 
