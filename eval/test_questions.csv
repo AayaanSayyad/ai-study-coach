@@ -1,2 +1,16 @@
 question,expected_file,expected_page,notes
-"EXAMPLE: What are the two main types of memory covered in Week 2?",lecture02.pdf,5,delete this row
+"How do you estimate a time fixed effects regression using binary variables?",PanelData_Slides.pdf,28,
+"In a dummy-continuous interaction, what does the coefficient on education times female mean?",Using_Interaction_Terms.pdf,12,
+"Do weak instruments still matter if there are more instruments than endogenous regressors?",Midterm2_VersionA_WI25_Solutions.pdf,2,
+"How do you find the best linear predictor of Q and predict Q when P equals 2?",Midterm_1_Review_120C.pdf,30,
+"What does the OLS slope estimator converge to as the sample gets large?",Review.pdf,23,
+"What is the first stage regression when there is one endogenous regressor and one instrument?",Midterm2_VersionA_WI26_Practice.pdf,2,
+"What is the formula for the covariance of X and W?",Midterm1_120C_WI26_VA.pdf,11,
+"How do you find the mean and standard deviation of X from its probability distribution?",Midterm1_120C_WI26_VA.pdf,5,
+"Why do we add an interaction between education and female to the wage regression?",Using_Interaction_Terms.pdf,11,
+"At what value of X does a quadratic regression reach its maximum?",Using Quadratics.pdf,5,
+"What is the variance of the sum of two random variables?",Rules.pdf,6,
+"When does OLS give a good estimate of the causal effect?",Causal Inference and Prediction.pdf,15,
+"What did the 1987 regression of crime rate on unemployment find?",PanelData_Slides.pdf,4,
+"What is the large sample distribution of the OLS slope estimator?",Review.pdf,36,
+"What two conditions cause omitted variable bias?",Bias in the OLS estimator of the Causal Effect.pdf,6,

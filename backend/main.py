@@ -42,7 +42,7 @@ def health():
 
 @app.get("/courses")
 def courses():
-    """List each course and the PDFs loaded for it."""
+    """List each course and the files loaded for it."""
     return {"courses": ingest.list_courses()}
 
 
@@ -52,10 +52,10 @@ def ask(q: Question):
     if not passages:
         return {"answer": "I couldn't find this in your course materials.", "sources": []}
 
-    context = "\n\n".join(f"[{p['file']}, p.{p['page']}] {p['text']}" for p in passages)
+    context = "\n\n".join(f"[{p['file']}, {ingest.cite(p)}] {p['text']}" for p in passages)
     prompt = (
         "Answer the question using ONLY the passages below. "
-        "Cite sources like [file, p.X]. "
+        "Cite sources like [file, p.X] or [file, slide X], exactly as they appear before each passage. "
         "If the answer is not in the passages, say: I couldn't find this in your course materials.\n\n"
         f"Passages:\n{context}\n\nQuestion: {q.question}"
     )
@@ -64,12 +64,12 @@ def ask(q: Question):
 
 @app.post("/upload")
 async def upload(file: UploadFile = File(...), course: str = Form(ingest.DEFAULT_COURSE)):
-    """Save a student's PDF into its course folder and make it searchable right away."""
+    """Save a student's file (PDF, slides, or Word) into its course folder and make it searchable right away."""
     course = clean_course_name(course)
     # Keep only the bare file name so a weird name can't write outside the folder
     name = Path(file.filename or "").name
-    if not name.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported for now.")
+    if Path(name).suffix.lower() not in ingest.SUPPORTED:
+        raise HTTPException(status_code=400, detail="Only PDF, PowerPoint (.pptx), and Word (.docx) files are supported.")
 
     folder = ingest.COURSE_FILES if course == ingest.DEFAULT_COURSE else ingest.COURSE_FILES / course
     folder.mkdir(parents=True, exist_ok=True)
@@ -77,10 +77,10 @@ async def upload(file: UploadFile = File(...), course: str = Form(ingest.DEFAULT
     dest.write_bytes(await file.read())
 
     try:
-        ingest.ingest_pdf(dest, course)
+        ingest.ingest_file(dest, course)
     except Exception:
         dest.unlink(missing_ok=True)
-        raise HTTPException(status_code=400, detail=f"Couldn't read {name}. Is it a valid PDF?")
+        raise HTTPException(status_code=400, detail=f"Couldn't read {name}. Is the file damaged?")
 
     return {"file": name, "course": course, "status": "added"}
 
@@ -107,9 +107,17 @@ class SyncRequest(BaseModel):
 MAX_FILE_BYTES = 50 * 1024 * 1024  # skip anything over 50 MB
 
 
+def looks_like_file(name: str, content: bytes) -> bool:
+    """Check the download is really the file, not a Canvas login page.
+    PDFs start with "%PDF"; .pptx and .docx are zip files, which start with "PK"."""
+    if name.lower().endswith(".pdf"):
+        return content.startswith(b"%PDF")
+    return content.startswith(b"PK")
+
+
 @app.post("/sync")
 def sync(req: SyncRequest):
-    """Download a course's PDFs from Canvas, save them in the course folder, and make them searchable.
+    """Download a course's files (PDF, slides, Word) from Canvas, save them in the course folder, and make them searchable.
 
     The extension sends the file list (it can see Canvas because it runs inside Canvas).
     Downloads use the student's Canvas login cookies (sent by the extension), scoped to
@@ -126,8 +134,9 @@ def sync(req: SyncRequest):
     added, skipped, failed = [], [], []
     for f in req.files:
         name = Path(f.name).name
-        if not name.lower().endswith(".pdf"):
-            name += ".pdf"
+        if Path(name).suffix.lower() not in ingest.SUPPORTED:
+            failed.append({"file": name, "reason": "Not a PDF, PowerPoint, or Word file"})
+            continue
         dest = folder / name
 
         # Only download from Canvas, never from some other site
@@ -145,10 +154,10 @@ def sync(req: SyncRequest):
         try:
             res = session.get(f.url, timeout=60)
             res.raise_for_status()
-            if not res.content.startswith(b"%PDF"):
-                raise ValueError("not a PDF")
+            if not looks_like_file(name, res.content):
+                raise ValueError("got a web page instead of the file (login problem?)")
             dest.write_bytes(res.content)
-            ingest.ingest_pdf(dest, course)
+            ingest.ingest_file(dest, course)
             added.append(name)
         except Exception as e:
             print(f"[sync] {name}: {type(e).__name__} {e}")  # shows up in the server window
