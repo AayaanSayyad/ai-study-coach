@@ -7,16 +7,18 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+import exam
 import ingest
 import llm
 
 app = FastAPI(title="AI Study Coach")
 # Local use only. The extension talks to this server on your own laptop.
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
+                   expose_headers=["X-Question-Count"])
 
 
 CANVAS_HOST = "canvas.ucsd.edu"
@@ -165,6 +167,34 @@ def sync(req: SyncRequest):
             failed.append({"file": name, "reason": "Couldn't download or read it"})
 
     return {"course": course, "added": added, "skipped": skipped, "failed": failed}
+
+
+class ExamRequest(BaseModel):
+    course: str
+    num_mc: int = 3
+    num_short: int = 2
+
+
+@app.post("/mock-exam")
+def mock_exam(req: ExamRequest):
+    """Write a mock exam from the course's lecture files and send it back as a PDF.
+    Takes a minute or two: the model writes one question at a time."""
+    course = clean_course_name(req.course)
+    num_mc = max(0, min(req.num_mc, 15))
+    num_short = max(0, min(req.num_short, 10))
+    questions = exam.write_exam(course, num_mc, num_short)
+    if not questions:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Couldn't write questions for {course}. Add or sync some lecture slides first.",
+        )
+    pdf = exam.build_pdf(course, questions)
+    filename = f"{course.replace(' ', '')}_mock_exam.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "X-Question-Count": str(len(questions))},
+    )
 
 
 @app.post("/quiz")
