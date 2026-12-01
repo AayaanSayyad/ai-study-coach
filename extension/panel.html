@@ -149,6 +149,7 @@
     }
     #question {
       flex: 1;
+      min-width: 0; /* lets the box shrink so the buttons always fit */
       padding: 10px 14px;
       border-radius: 999px;
       border: 1px solid var(--border);
@@ -181,8 +182,76 @@
       display: grid;
       place-items: center;
     }
-    #attach:hover { border-color: var(--gold); }
-    #attach:disabled { opacity: 0.4; cursor: default; }
+    #attach:hover, #quiz-btn:hover { border-color: var(--gold); }
+    #attach:disabled, #quiz-btn:disabled { opacity: 0.4; cursor: default; }
+    #quiz-btn {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--bot-text);
+      font-size: 17px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    /* Quiz */
+    .quiz-card {
+      align-self: stretch;
+      max-width: 100%;
+      white-space: normal;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .quiz-card .q-top {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .quiz-card .q-text { font-weight: 600; line-height: 1.4; }
+    .q-option {
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--bot-text);
+      font: inherit;
+      line-height: 1.35;
+      cursor: pointer;
+      display: flex;
+      gap: 8px;
+    }
+    .q-option:hover:not(:disabled) { border-color: var(--navy); }
+    .q-option:disabled { cursor: default; }
+    .q-option .letter { font-weight: 700; color: var(--muted); }
+    .q-option.correct { border-color: #2e9e5b; background: rgba(46, 158, 91, 0.12); }
+    .q-option.wrong { border-color: #d64545; background: rgba(214, 69, 69, 0.10); }
+    .q-option.correct .letter { color: #2e9e5b; }
+    .q-option.wrong .letter { color: #d64545; }
+    .q-feedback { line-height: 1.45; }
+    .q-feedback .verdict { font-weight: 700; }
+    .q-feedback .verdict.good { color: #2e9e5b; }
+    .q-feedback .verdict.bad { color: #d64545; }
+    .q-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .quiz-setup .row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .quiz-setup .row label { color: var(--muted); font-weight: 600; }
+    .quiz-setup select {
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--bot-text);
+      font: inherit;
+      font-size: 12px;
+    }
+    .quiz-setup .file-list li { display: flex; gap: 6px; align-items: center; }
+    .quiz-setup .file-list label { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    .quiz-score { font-size: 22px; font-weight: 800; color: var(--chip-text); }
     #file-input { display: none; }
 
     /* Course picker */
@@ -290,10 +359,11 @@
     <div id="course-files"></div>
   </div>
   <div id="messages">
-    <div class="msg bot">Hi! Ask me something about your course materials.</div>
+    <div class="msg bot">Hi! Ask me something about your course materials, or click 📝 for a practice quiz.</div>
   </div>
   <div id="bar">
     <button id="attach" title="Add a PDF, slides (.pptx), or Word file (.docx)">&#128206;</button>
+    <button id="quiz-btn" title="Quiz me on this course">&#128221;</button>
     <input id="file-input" type="file" accept=".pdf,.pptx,.docx" multiple>
     <input id="question" placeholder="Ask a question..." autocomplete="off">
     <button id="send" title="Send">&#10148;</button>

@@ -39,28 +39,35 @@ function selectedCourse() {
 }
 
 // ---------- Messages ----------
+// A small label like "Chapter2 · p.2" or "Lecture5 · slide 12"
+function sourceChip(p) {
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  const where = p.unit === "slide" ? `slide ${p.page}` : p.unit === "part" ? `part ${p.page}` : `p.${p.page}`;
+  chip.textContent = `${p.file.replace(/\.(pdf|pptx|docx)$/i, "")} · ${where}`;
+  return chip;
+}
+
+function sourceBox(sources) {
+  const box = document.createElement("div");
+  box.className = "sources";
+  // Show each file/page once
+  const seen = new Set();
+  for (const p of sources) {
+    const key = `${p.file}|${p.page}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    box.appendChild(sourceChip(p));
+  }
+  return box;
+}
+
 function addMessage(text, className = "bot", sources = []) {
   const div = document.createElement("div");
   div.className = "msg " + className;
   div.textContent = text;
 
-  if (sources.length) {
-    const box = document.createElement("div");
-    box.className = "sources";
-    // Show each file/page once, with a shorter label like "Chapter2 · p.2"
-    const seen = new Set();
-    for (const p of sources) {
-      const key = `${p.file}|${p.page}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      const where = p.unit === "slide" ? `slide ${p.page}` : p.unit === "part" ? `part ${p.page}` : `p.${p.page}`;
-      chip.textContent = `${p.file.replace(/\.(pdf|pptx|docx)$/i, "")} · ${where}`;
-      box.appendChild(chip);
-    }
-    div.appendChild(box);
-  }
+  if (sources.length) div.appendChild(sourceBox(sources));
 
   messages.appendChild(div);
   scrollToBottom();
@@ -422,6 +429,252 @@ attachBtn.addEventListener("click", () => {
 fileInput.addEventListener("change", () => {
   if (fileInput.files.length) uploadFiles([...fileInput.files]);
 });
+
+// ---------- Quiz ----------
+const quizBtn = document.getElementById("quiz-btn");
+const LETTERS = "ABCD";
+const HISTORY_KEY = "quizHistory"; // every answer, saved for the Progress feature
+const MAX_HISTORY = 1000;
+
+function el(tag, className = "", text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function smallBtn(label, onClick, ghost = false) {
+  const b = el("button", "small-btn" + (ghost ? " ghost" : ""), label);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function addCard(extraClass = "") {
+  const card = el("div", `msg bot quiz-card ${extraClass}`.trim());
+  messages.appendChild(card);
+  scrollToBottom();
+  return card;
+}
+
+// Save each answer (right or wrong, with its file and page) so Progress can bring
+// missed topics back later. Stays in this browser only.
+// Saves run one after another so quick clicks can't overwrite each other.
+let saving = Promise.resolve();
+function saveAnswer(q, course, correct) {
+  const entry = {
+    at: Date.now(),
+    course: course || q.source.course || null,
+    question: q.question,
+    file: q.source.file,
+    page: q.source.page,
+    unit: q.source.unit,
+    correct,
+  };
+  saving = saving.then(async () => {
+    try {
+      const { [HISTORY_KEY]: old = [] } = await chrome.storage.local.get(HISTORY_KEY);
+      old.push(entry);
+      await chrome.storage.local.set({ [HISTORY_KEY]: old.slice(-MAX_HISTORY) });
+    } catch (e) { /* not running as an extension */ }
+  });
+  return saving;
+}
+
+// Step 1: pick files and how many questions
+function openQuizSetup() {
+  if (quizBtn.disabled) return;
+  const name = selectedCourse();
+  const course = courses.find((c) => c.name === name);
+  const files = course ? course.files : [];
+  if (name && !files.length) {
+    addStatus(`${name} has no files yet. Click Sync or 📎 to add some, then try Quiz.`, "bad");
+    return;
+  }
+  if (!name && !courses.some((c) => c.files.length)) {
+    addStatus("No course files yet. Pick a course and add files first.", "bad");
+    return;
+  }
+  document.querySelectorAll(".quiz-setup").forEach((n) => n.remove()); // one setup card at a time
+
+  const card = addCard("quiz-setup");
+  card.appendChild(el("div", "q-top", "Practice quiz"));
+  card.appendChild(el("div", "q-text", name ? `Quiz me on ${name}` : "Quiz me on all my courses"));
+
+  const boxes = [];
+  if (name) {
+    const row = el("div", "row");
+    row.appendChild(el("label", "", "Files"));
+    const toggle = el("button", "file-toggle", "select none");
+    row.appendChild(toggle);
+    card.appendChild(row);
+
+    const list = el("ul", "file-list");
+    const updateToggle = () => {
+      toggle.textContent = boxes.some((b) => b.checked) ? "select none" : "select all";
+    };
+    files.forEach((f, i) => {
+      const li = el("li");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = true;
+      box.id = `quiz-file-${i}`;
+      box.value = f;
+      box.addEventListener("change", updateToggle);
+      const label = el("label", "", f);
+      label.htmlFor = box.id;
+      label.title = f;
+      li.append(box, label);
+      list.appendChild(li);
+      boxes.push(box);
+    });
+    card.appendChild(list);
+    toggle.addEventListener("click", () => {
+      const turnOn = !boxes.some((b) => b.checked);
+      boxes.forEach((b) => (b.checked = turnOn));
+      updateToggle();
+    });
+    card.appendChild(el("div", "status", "Tip: keep only this week's lecture files to review one week."));
+  }
+
+  const countRow = el("div", "row");
+  countRow.appendChild(el("label", "", "Questions"));
+  const count = document.createElement("select");
+  for (const n of [3, 5, 10]) {
+    const opt = el("option", "", String(n));
+    opt.value = n;
+    count.appendChild(opt);
+  }
+  count.value = recall("quizCount") || "3";
+  countRow.appendChild(count);
+  card.appendChild(countRow);
+
+  const actions = el("div", "q-actions");
+  actions.appendChild(smallBtn("Start quiz", () => {
+    const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (name && !chosen.length) {
+      addStatus("Pick at least one file for the quiz.", "bad");
+      return;
+    }
+    remember("quizCount", count.value);
+    card.remove();
+    // Every file checked = send nothing, which means "the whole course"
+    startQuiz(name, chosen.length === boxes.length ? [] : chosen, Number(count.value));
+  }));
+  actions.appendChild(smallBtn("Cancel", () => card.remove(), true));
+  card.appendChild(actions);
+  scrollToBottom();
+}
+
+// Step 2: ask the server to write the questions
+async function startQuiz(course, files, n) {
+  quizBtn.disabled = true;
+  const what = files.length ? `${files.length} file${files.length > 1 ? "s" : ""}` : course || "all courses";
+  const status = addStatus(`Writing ${n} questions from ${what}... this can take a minute.`);
+  const typing = showTyping();
+  try {
+    const res = await fetch(`${SERVER}/quiz`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ course, files, num_questions: n }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "The server had a problem making the quiz.");
+    if (!data.questions || !data.questions.length) {
+      throw new Error(data.note || "Couldn't make questions this time. Try again.");
+    }
+    const got = data.questions.length;
+    status.textContent = got < n
+      ? `Here ${got === 1 ? "is 1 question" : `are ${got} questions`}. The others didn't pass the quality checks.`
+      : `Your ${got}-question quiz is ready.`;
+    status.className = "status ok";
+    showQuestion({ course, questions: data.questions, i: 0, results: [], retry: false });
+  } catch (err) {
+    status.textContent = /fetch/i.test(err.message) ? "Couldn't reach the server. Is it running?" : err.message;
+    status.className = "status bad";
+  } finally {
+    typing.remove();
+    quizBtn.disabled = false;
+  }
+}
+
+// Step 3: one question at a time
+function showQuestion(quiz) {
+  const q = quiz.questions[quiz.i];
+  const card = addCard();
+  const label = `Question ${quiz.i + 1} of ${quiz.questions.length}${quiz.retry ? " · retry" : ""}`;
+  card.appendChild(el("div", "q-top", label));
+  card.appendChild(el("div", "q-text", q.question));
+
+  const buttons = q.options.map((opt, idx) => {
+    const b = el("button", "q-option");
+    b.append(el("span", "letter", LETTERS[idx]), el("span", "", opt));
+    b.addEventListener("click", () => checkAnswer(quiz, card, buttons, idx));
+    card.appendChild(b);
+    return b;
+  });
+  scrollToBottom();
+}
+
+function checkAnswer(quiz, card, buttons, picked) {
+  const q = quiz.questions[quiz.i];
+  const right = picked === q.answer_index;
+  buttons.forEach((b) => (b.disabled = true));
+  buttons[q.answer_index].classList.add("correct");
+  if (!right) buttons[picked].classList.add("wrong");
+  quiz.results.push({ q, right });
+  saveAnswer(q, quiz.course, right);
+
+  const feedback = el("div", "q-feedback");
+  feedback.appendChild(el("span", "verdict " + (right ? "good" : "bad"),
+    right ? "Correct. " : `Not quite. The answer is ${LETTERS[q.answer_index]}. `));
+  if (q.explanation) feedback.appendChild(document.createTextNode(q.explanation));
+  card.appendChild(feedback);
+  card.appendChild(sourceBox([q.source]));
+
+  const last = quiz.i === quiz.questions.length - 1;
+  const actions = el("div", "q-actions");
+  const next = smallBtn(last ? "See my score" : "Next question", () => {
+    next.disabled = true;
+    if (last) {
+      showScore(quiz);
+    } else {
+      quiz.i += 1;
+      showQuestion(quiz);
+    }
+  });
+  actions.appendChild(next);
+  card.appendChild(actions);
+  scrollToBottom();
+}
+
+// Step 4: score, pages to review, and retry
+function showScore(quiz) {
+  const total = quiz.results.length;
+  const right = quiz.results.filter((r) => r.right).length;
+  const missed = quiz.results.filter((r) => !r.right).map((r) => r.q);
+
+  const card = addCard();
+  card.appendChild(el("div", "q-top", quiz.retry ? "Retry finished" : "Quiz finished"));
+  card.appendChild(el("div", "quiz-score", `${right} / ${total}`));
+  if (missed.length) {
+    card.appendChild(el("div", "", `You missed ${missed.length}. Review these pages, then retry those questions:`));
+    card.appendChild(sourceBox(missed.map((q) => q.source)));
+  } else {
+    card.appendChild(el("div", "", "Perfect score. Nice work!"));
+  }
+
+  const actions = el("div", "q-actions");
+  if (missed.length) {
+    actions.appendChild(smallBtn("Retry missed", () => {
+      showQuestion({ course: quiz.course, questions: missed, i: 0, results: [], retry: true });
+    }));
+  }
+  actions.appendChild(smallBtn("New quiz", openQuizSetup, !!missed.length));
+  card.appendChild(actions);
+  scrollToBottom();
+}
+
+quizBtn.addEventListener("click", openQuizSetup);
 
 sendBtn.addEventListener("click", send);
 input.addEventListener("keydown", (e) => {

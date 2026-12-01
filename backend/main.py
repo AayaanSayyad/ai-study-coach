@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 import ingest
 import llm
+import quiz_maker
 
 app = FastAPI(title="AI Study Coach")
 # Local use only. The extension talks to this server on your own laptop.
@@ -167,7 +168,27 @@ def sync(req: SyncRequest):
     return {"course": course, "added": added, "skipped": skipped, "failed": failed}
 
 
+class QuizRequest(BaseModel):
+    course: str | None = None   # None means use every course
+    files: list[str] = []       # empty means use every file in the course
+    num_questions: int = 5
+
+
 @app.post("/quiz")
-def quiz():
-    # TODO (Week 6): pick passages, ask the model for practice questions, check the answers.
-    return {"questions": [], "note": "Quiz is not built yet."}
+def quiz(req: QuizRequest):
+    """Make practice multiple-choice questions from the course files, with answers,
+    short explanations, and the file and page each question came from."""
+    n = min(max(req.num_questions, 1), 10)  # keep it between 1 and 10
+    try:
+        result = quiz_maker.make_quiz(req.course or None, req.files or None, n)
+    except requests.ConnectionError:
+        raise HTTPException(status_code=503, detail="Couldn't reach the AI model. Is Ollama open?")
+    except requests.Timeout:
+        raise HTTPException(status_code=504, detail="The AI model took too long. Try fewer questions.")
+
+    if not result["questions"]:
+        if result["stats"]["passages"] == 0:
+            result["note"] = "There isn't enough text in these files to make questions. Try other files."
+        else:
+            result["note"] = "The model couldn't write good questions from these files this time. Try again."
+    return result
