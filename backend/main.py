@@ -22,6 +22,14 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 
 CANVAS_HOST = "canvas.ucsd.edu"
+NOT_FOUND = "I couldn't find this in your course materials."
+ANSWER_SYSTEM = (
+    "You are a study assistant. Answer using ONLY the passages the user provides. "
+    "Do not use outside knowledge. "
+    "After each claim, cite the source exactly as written before the passage, like [file, p.X] or [file, slide X]. "
+    f"If the passages do not contain the answer, reply with exactly: {NOT_FOUND} "
+    "Keep answers short and clear."
+)
 
 
 class Question(BaseModel):
@@ -52,16 +60,11 @@ def courses():
 def ask(q: Question):
     passages = ingest.search(q.question, course=q.course or None)
     if not passages:
-        return {"answer": "I couldn't find this in your course materials.", "sources": []}
+        return {"answer": NOT_FOUND, "sources": []}
 
     context = "\n\n".join(f"[{p['file']}, {ingest.cite(p)}] {p['text']}" for p in passages)
-    prompt = (
-        "Answer the question using ONLY the passages below. "
-        "Cite sources like [file, p.X] or [file, slide X], exactly as they appear before each passage. "
-        "If the answer is not in the passages, say: I couldn't find this in your course materials.\n\n"
-        f"Passages:\n{context}\n\nQuestion: {q.question}"
-    )
-    return {"answer": llm.chat(prompt), "sources": passages}
+    prompt = f"Passages:\n{context}\n\nQuestion: {q.question}"
+    return {"answer": llm.chat(prompt, system=ANSWER_SYSTEM), "sources": passages}
 
 
 @app.post("/upload")
