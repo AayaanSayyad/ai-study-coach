@@ -174,6 +174,8 @@ class QuizRequest(BaseModel):
     course: str | None = None   # None means use every course
     files: list[str] = []       # empty means use every file in the course
     num_questions: int = 5
+
+
 class ExamRequest(BaseModel):
     course: str
     num_mc: int = 3
