@@ -323,7 +323,9 @@
     }
     .file-list li:last-child { border-bottom: none; }
     #sync { padding: 7px 10px; white-space: nowrap; }
-    #sync[hidden] { display: none; }
+    #sync[hidden], #exam[hidden] { display: none; }
+    #exam { padding: 7px 10px; white-space: nowrap; }
+    #exam:disabled { opacity: 0.5; cursor: default; }
     #sync:disabled { opacity: 0.5; cursor: default; }
     .status {
       align-self: center;
@@ -351,6 +353,7 @@
     <label for="course">Course</label>
     <select id="course"></select>
     <button id="sync" class="small-btn" title="Download this course's files from Canvas" hidden>&#8635; Sync</button>
+    <button id="exam" class="small-btn" title="Make a practice exam with an answer key from this course's slides" hidden>&#128221; Mock exam</button>
     <div id="new-course">
       <input id="new-course-name" placeholder="e.g. ECON 120C" maxlength="40">
       <button id="new-course-add" class="small-btn">Add</button>

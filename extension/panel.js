@@ -12,6 +12,7 @@ const courseFiles = document.getElementById("course-files");
 const newCourseBox = document.getElementById("new-course");
 const newCourseName = document.getElementById("new-course-name");
 const syncBtn = document.getElementById("sync");
+const examBtn = document.getElementById("exam");
 
 let courses = []; // [{ name, files: [...], canvasId? }] from the server, Canvas, and new empty ones
 let lastPicked = ALL;
@@ -115,6 +116,7 @@ function showCourseFiles() {
   // Only Canvas classes can be synced
   const current = courses.find((c) => c.name === selectedCourse());
   syncBtn.hidden = !(current && current.canvasId);
+  examBtn.hidden = !(current && current.files.length);
 
   if (canvasNote) {
     courseFiles.textContent = canvasNote;
@@ -386,6 +388,44 @@ async function syncFromCanvas() {
 }
 
 syncBtn.addEventListener("click", syncFromCanvas);
+
+// ---------- Mock exam ----------
+async function makeMockExam() {
+  const course = selectedCourse();
+  if (!course) return;
+  examBtn.disabled = true;
+  const status = addStatus(`Writing a mock exam from your ${course} slides... this takes a few minutes, one question at a time.`);
+  try {
+    const res = await fetch(`${SERVER}/mock-exam`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ course }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail || "Couldn't make the exam.");
+    }
+    // Save the PDF to the student's Downloads folder
+    const blob = await res.blob();
+    const filename = `${course.replace(/\s+/g, "")}_mock_exam.pdf`;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+
+    const count = res.headers.get("X-Question-Count");
+    status.textContent = `Saved ${filename} to Downloads${count ? ` (${count} questions + answer key)` : ""}.`;
+    status.className = "status ok";
+  } catch (err) {
+    status.textContent = /fetch/i.test(err.message) ? "Couldn't reach the server. Is it running?" : err.message;
+    status.className = "status bad";
+  } finally {
+    examBtn.disabled = false;
+  }
+}
+
+examBtn.addEventListener("click", makeMockExam);
 
 // ---------- Uploading your own files ----------
 async function uploadFiles(files) {
