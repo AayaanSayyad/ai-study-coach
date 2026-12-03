@@ -20,5 +20,17 @@ def chat(prompt: str, system: str | None = None, model: str = MODEL) -> str:
         },
         timeout=300,
     )
+def chat(prompt: str, json_mode: bool = False, temperature: float | None = None) -> str:
+    """Send one prompt and return the reply.
+
+    json_mode=True makes Ollama return valid JSON (used by Quiz).
+    temperature: lower = more predictable, higher = more varied. None keeps Ollama's default.
+    """
+    body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}], "stream": False}
+    if json_mode:
+        body["format"] = "json"
+    if temperature is not None:
+        body["options"] = {"temperature": temperature}
+    response = requests.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=300)
     response.raise_for_status()
     return response.json()["message"]["content"]
