@@ -20,6 +20,9 @@ def _chat_main(prompt: str, system: str | None = None, model: str = MODEL) -> st
         },
         timeout=300,
     )
+    response.raise_for_status()
+    return response.json()["message"]["content"]
+
 def _chat_quiz(prompt: str, json_mode: bool = False, temperature: float | None = None) -> str:
     """Send one prompt and return the reply.
 
