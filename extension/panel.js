@@ -80,7 +80,7 @@ function addStatus(text, kind = "") {
 function showTyping() {
   const div = document.createElement("div");
   div.className = "msg bot typing";
-  div.innerHTML = "<span></span><span></span><span></span>";
+  div.innerHTML = "<em class='typing-label'>Fetching</em><span></span><span></span><span></span>";
   messages.appendChild(div);
   scrollToBottom();
   return div;
@@ -387,7 +387,7 @@ async function makeMockExam() {
   const course = selectedCourse();
   if (!course) return;
   examBtn.disabled = true;
-  const status = addStatus(`Writing a mock exam from your ${course} slides... this takes a few minutes, one question at a time.`);
+  const status = addStatus(`Writing a mock exam from your ${course} slides... this takes a minute or two.`);
   try {
     const res = await fetch(`${SERVER}/mock-exam`, {
       method: "POST",

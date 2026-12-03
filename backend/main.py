@@ -1,4 +1,4 @@
-"""Local server for AI Study Coach.
+"""Local server for Fetch (AI Study Coach).
 
 Run from the backend folder:  uvicorn main:app --reload
 """
@@ -15,7 +15,7 @@ import exam
 import ingest
 import llm
 
-app = FastAPI(title="AI Study Coach")
+app = FastAPI(title="Fetch")
 # Local use only. The extension talks to this server on your own laptop.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
                    expose_headers=["X-Question-Count"])
@@ -181,7 +181,7 @@ class ExamRequest(BaseModel):
 @app.post("/mock-exam")
 def mock_exam(req: ExamRequest):
     """Write a mock exam from the course's lecture files and send it back as a PDF.
-    Takes a minute or two: the model writes one question at a time."""
+    Takes about a minute or two: the model writes one question at a time (capped at 2 minutes)."""
     course = clean_course_name(req.course)
     num_mc = max(0, min(req.num_mc, 15))
     num_short = max(0, min(req.num_short, 10))
