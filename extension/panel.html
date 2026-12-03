@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>AI Study Coach</title>
+  <title>Fetch</title>
   <style>
     :root {
       --navy: #182b49;
@@ -20,15 +20,15 @@
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #1e1f22;
-        --bot-bubble: #2b2d31;
+        --bg: #0b1426;
+        --bot-bubble: #15233d;
         --bot-text: #e8e8ea;
-        --you-bubble: #2f4a7a;
-        --chip-bg: #34373d;
-        --chip-text: #c9d6ee;
-        --muted: #9a9ea6;
-        --border: #3a3d43;
-        --input-bg: #2b2d31;
+        --you-bubble: #2a4677;
+        --chip-bg: #1d2e4d;
+        --chip-text: #ffd84d;
+        --muted: #9aa7bd;
+        --border: #24365a;
+        --input-bg: #15233d;
       }
     }
 
@@ -55,17 +55,17 @@
       gap: 10px;
     }
     .logo {
-      width: 28px; height: 28px;
-      border-radius: 8px;
-      background: var(--gold);
-      color: var(--navy);
-      font-weight: 800;
+      width: 34px; height: 34px;
+      border-radius: 9px;
+      background: #f5f7fa;
       display: grid;
       place-items: center;
-      font-size: 13px;
+      flex-shrink: 0;
     }
-    header .title { font-weight: 650; font-size: 15px; }
-    header .subtitle { font-size: 11px; opacity: 0.75; }
+    .logo img { width: 28px; height: 28px; display: block; }
+    header .title { font-weight: 750; font-size: 17px; letter-spacing: 0.2px; }
+    header .subtitle { font-size: 11px; opacity: 0.8; }
+    .typing-label { font-size: 12px; color: var(--muted); margin-right: 4px; align-self: center; }
 
     /* Messages */
     #messages {
@@ -125,15 +125,15 @@
     }
 
     /* Thinking dots */
-    .typing { display: flex; gap: 4px; padding: 12px 14px; }
+    .typing { display: flex; align-items: center; gap: 4px; padding: 12px 14px; }
     .typing span {
       width: 7px; height: 7px;
       border-radius: 50%;
       background: var(--muted);
       animation: bounce 1.2s infinite ease-in-out;
     }
-    .typing span:nth-child(2) { animation-delay: 0.15s; }
-    .typing span:nth-child(3) { animation-delay: 0.3s; }
+    .typing span:nth-of-type(2) { animation-delay: 0.15s; }
+    .typing span:nth-of-type(3) { animation-delay: 0.3s; }
     @keyframes bounce {
       0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
       30% { transform: translateY(-4px); opacity: 1; }
@@ -343,10 +343,10 @@
 </head>
 <body>
   <header>
-    <div class="logo">AI</div>
+    <div class="logo"><img src="icons/logo.png" alt=""></div>
     <div>
-      <div class="title">AI Study Coach</div>
-      <div class="subtitle">Answers from your course files</div>
+      <div class="title">Fetch</div>
+      <div class="subtitle">Ask your course, not the internet.</div>
     </div>
   </header>
   <div id="course-bar">
@@ -362,7 +362,7 @@
     <div id="course-files"></div>
   </div>
   <div id="messages">
-    <div class="msg bot">Hi! Ask me something about your course materials, or click 📝 for a practice quiz.</div>
+    <div class="msg bot">Hi! I'm Fetch. Ask me anything about your course files and I'll fetch the answer, with the slide it came from. Or click 📝 for a practice quiz.</div>
   </div>
   <div id="bar">
     <button id="attach" title="Add a PDF, slides (.pptx), or Word file (.docx)">&#128206;</button>
