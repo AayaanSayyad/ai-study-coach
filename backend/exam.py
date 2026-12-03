@@ -15,6 +15,8 @@ import re
 import time
 from datetime import date
 
+from pathlib import Path
+
 import pymupdf
 import requests
 
@@ -29,6 +31,10 @@ EXAM_FILE_WORDS = re.compile(
     re.I,
 )
 LETTERS = "ABCD"
+
+# The Fetch logo, shared with the extension (shown in the exam header if found)
+LOGO_DIR = Path(__file__).resolve().parent.parent / "extension" / "icons"
+HAS_LOGO = (LOGO_DIR / "logo.png").exists()
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
 TIME_LIMIT_SECONDS = 120   # stop writing new questions after this, and use what's done
@@ -243,6 +249,7 @@ CSS = """
 * { font-family: sans-serif; }
 body { font-size: 11pt; line-height: 1.4; color: #1c1c1e; }
 h1 { font-size: 20pt; color: #182b49; margin: 0 0 2pt 0; }
+.brand { font-size: 9pt; color: #182b49; font-weight: bold; letter-spacing: 1pt; margin: 0 0 6pt 0; }
 .sub { font-size: 10pt; color: #6b7280; margin: 0 0 10pt 0; }
 .bar { border-bottom: 3pt solid #ffcd00; margin-bottom: 12pt; }
 h2 { font-size: 13pt; color: #182b49; margin: 14pt 0 6pt 0; }
@@ -261,6 +268,12 @@ def esc(s) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def brand_line() -> str:
+    """Small logo + FETCH above each section title."""
+    logo = "<img src='logo.png' width='22' height='22'> " if HAS_LOGO else ""
+    return f"<p class='brand'>{logo}FETCH</p>"
+
+
 def ordered(questions: list[dict]) -> list[dict]:
     """Multiple choice first, then short answer, so numbering matches between exam and key."""
     return [q for q in questions if q["kind"] == "mc"] + [q for q in questions if q["kind"] == "short"]
@@ -269,8 +282,8 @@ def ordered(questions: list[dict]) -> list[dict]:
 def exam_blocks(course: str, questions: list[dict]) -> list[str]:
     questions = ordered(questions)
     blocks = [
-        f"<h1>{esc(course)} Mock Exam</h1>"
-        f"<p class='sub'>Made by AI Study Coach on {date.today():%B %d, %Y} from your course files. Practice only.</p>"
+        f"{brand_line()}<h1>{esc(course)} Mock Exam</h1>"
+        f"<p class='sub'>Made by Fetch on {date.today():%B %d, %Y} from your course files. Practice only.</p>"
         "<div class='bar'></div>"
         "<div class='box'>Name: ______________________________ &nbsp;&nbsp; Score: ______ / "
         f"{len(questions)}<br>Answer without notes first, then check yourself with the answer key at the end.</div>"
@@ -291,7 +304,7 @@ def exam_blocks(course: str, questions: list[dict]) -> list[str]:
 
 def key_blocks(course: str, questions: list[dict]) -> list[str]:
     blocks = [
-        "<h1>Answer Key</h1>"
+        f"{brand_line()}<h1>Answer Key</h1>"
         f"<p class='sub'>{esc(course)} Mock Exam. AI-written: if an answer looks wrong, check the source slide.</p>"
         "<div class='bar'></div>"
     ]
@@ -307,6 +320,11 @@ def key_blocks(course: str, questions: list[dict]) -> list[str]:
     return blocks
 
 
+def make_story(html: str):
+    archive = pymupdf.Archive(str(LOGO_DIR)) if HAS_LOGO else None
+    return pymupdf.Story(html=html, user_css=CSS, archive=archive)
+
+
 def place_blocks(writer, page, area, blocks: list[str]) -> None:
     """Lay out HTML blocks top to bottom. A block that doesn't fit in the space left on the page
     moves to the next page whole, so a question never gets split from its choices."""
@@ -315,9 +333,9 @@ def place_blocks(writer, page, area, blocks: list[str]) -> None:
     for html in blocks:
         # Measure the block on a very tall page first. (Checking "did it fit" alone misses
         # blank answer lines, which have no text and get silently dropped at the page edge.)
-        _, measured = pymupdf.Story(html=html, user_css=CSS).place(pymupdf.Rect(area.x0, 0, area.x1, 10000))
+        _, measured = make_story(html).place(pymupdf.Rect(area.x0, 0, area.x1, 10000))
         height = pymupdf.Rect(measured).height
-        story = pymupdf.Story(html=html, user_css=CSS)
+        story = make_story(html)
         if y + height > area.y1 and y > area.y0:  # won't fit in what's left: new page
             writer.end_page()
             dev = writer.begin_page(page)
